@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Issue Intake System</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { max-width: 1400px; margin: 0 auto; padding: 20px; background: #f5f7fb; color: #0f172a; }
+    h1, h2 { color: #1e293b; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 12px; }
+    .form-row input, .form-row select, .form-row textarea { padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; flex: 1; min-width: 120px; }
+    button { background: #3b82f6; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 500; }
+    button:hover { background: #2563eb; }
+    .filter-bar { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; font-size: 13px; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .badge { padding: 4px 8px; border-radius: 20px; font-size: 12px; font-weight: 500; display: inline-block; }
+    .priority-high { background: #fee2e2; color: #991b1b; }
+    .priority-medium { background: #fed7aa; color: #9a3412; }
+    .priority-low { background: #d1fae5; color: #065f46; }
+    .escalated { background: #dc2626; color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 11px; }
+    .actions button { background: #64748b; margin-right: 6px; font-size: 12px; padding: 4px 8px; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); justify-content: center; align-items: center; z-index: 50; }
+    .modal-content { background: #fff; padding: 24px; border-radius: 16px; width: 520px; max-width: 92vw; max-height: 90vh; overflow-y: auto; }
+    .modal .form-row label { min-width: 90px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Issue Intake &amp; Smart Summary</h1>
+
+  <div class="card">
+    <h2>Create issue</h2>
+    <div class="form-row">
+      <input type="text" id="title" placeholder="Title *" style="flex:2" />
+      <select id="priority" aria-label="Priority">
+        <option value="low">Low</option>
+        <option value="medium" selected>Medium</option>
+        <option value="high">High</option>
+      </select>
+      <select id="category" aria-label="Category">
+        <option value="technical">Technical</option>
+        <option value="billing">Billing</option>
+        <option value="general">General</option>
+        <option value="feature request">Feature request</option>
+        <option value="bug">Bug</option>
+      </select>
+      <input type="date" id="due_date" aria-label="Due date" />
+    </div>
+    <div class="form-row">
+      <textarea id="description" placeholder="Description *" rows="3" style="flex:3"></textarea>
+      <button type="button" onclick="createIssue()">Submit</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Filter &amp; list</h2>
+    <div class="filter-bar">
+      <select id="filterStatus" aria-label="Filter status">
+        <option value="">All statuses</option>
+        <option value="open">open</option>
+        <option value="in_progress">in_progress</option>
+        <option value="resolved">resolved</option>
+        <option value="closed">closed</option>
+      </select>
+      <select id="filterCategory" aria-label="Filter category">
+        <option value="">All categories</option>
+        <option value="technical">technical</option>
+        <option value="billing">billing</option>
+        <option value="general">general</option>
+        <option value="feature request">feature request</option>
+        <option value="bug">bug</option>
+      </select>
+      <select id="filterPriority" aria-label="Filter priority">
+        <option value="">All priorities</option>
+        <option value="low">low</option>
+        <option value="medium">medium</option>
+        <option value="high">high</option>
+      </select>
+      <button type="button" onclick="loadIssues()">Apply filters</button>
+      <button type="button" onclick="resetFilters()">Reset</button>
+    </div>
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Title</th>
+            <th>Priority</th>
+            <th>Category</th>
+            <th>Status</th>
+            <th>Summary</th>
+            <th>Suggested action</th>
+            <th>Escalated</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="issuesList"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="editModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="editHeading">
+    <div class="modal-content">
+      <h3 id="editHeading">Edit issue</h3>
+      <input type="hidden" id="editId" />
+      <div class="form-row"><label for="editTitle">Title</label><input id="editTitle" /></div>
+      <div class="form-row"><label for="editDesc">Description</label><textarea id="editDesc" rows="3"></textarea></div>
+      <div class="form-row">
+        <label for="editPriority">Priority</label>
+        <select id="editPriority"><option>low</option><option>medium</option><option>high</option></select>
+      </div>
+      <div class="form-row">
+        <label for="editCategory">Category</label>
+        <select id="editCategory">
+          <option>technical</option><option>billing</option><option>general</option>
+          <option>feature request</option><option>bug</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="editStatus">Status</label>
+        <select id="editStatus">
+          <option>open</option><option>in_progress</option><option>resolved</option><option>closed</option>
+        </select>
+      </div>
+      <div class="form-row"><label for="editDueDate">Due date</label><input type="date" id="editDueDate" /></div>
+      <div class="form-row">
+        <button type="button" onclick="updateIssue()">Save</button>
+        <button type="button" onclick="closeModal()" style="background:#64748b">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadIssues() {
+      const status = document.getElementById("filterStatus").value;
+      const category = document.getElementById("filterCategory").value;
+      const priority = document.getElementById("filterPriority").value;
+      const q = new URLSearchParams();
+      if (status) q.set("status", status);
+      if (category) q.set("category", category);
+      if (priority) q.set("priority", priority);
+      const res = await fetch("/api/issues?" + q.toString());
+      const issues = await res.json();
+      const tbody = document.getElementById("issuesList");
+      tbody.innerHTML = "";
+      issues.forEach((issue) => {
+        const tr = tbody.insertRow();
+        tr.insertCell(0).textContent = issue.id;
+        tr.insertCell(1).textContent = issue.title;
+        tr.insertCell(2).innerHTML = `<span class="badge priority-${issue.priority}">${issue.priority}</span>`;
+        tr.insertCell(3).textContent = issue.category;
+        tr.insertCell(4).textContent = issue.status;
+        tr.insertCell(5).textContent = (issue.summary || "-").slice(0, 80) + (issue.summary && issue.summary.length > 80 ? "…" : "");
+        tr.insertCell(6).textContent = (issue.suggested_next_action || "-").slice(0, 70) + (issue.suggested_next_action && issue.suggested_next_action.length > 70 ? "…" : "");
+        tr.insertCell(7).innerHTML = issue.escalation_flag ? '<span class="escalated">ESCALATED</span>' : "—";
+        const actions = tr.insertCell(8);
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.textContent = "Edit";
+        editBtn.onclick = () => openEditModal(issue.id);
+        actions.appendChild(editBtn);
+      });
+    }
+
+    async function createIssue() {
+      const title = document.getElementById("title").value.trim();
+      const description = document.getElementById("description").value.trim();
+      const priority = document.getElementById("priority").value;
+      const category = document.getElementById("category").value;
+      const due_date = document.getElementById("due_date").value || null;
+      if (!title || !description) {
+        alert("Title and description are required.");
+        return;
+      }
+      const res = await fetch("/api/issues", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description, priority, category, due_date }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        document.getElementById("title").value = "";
+        document.getElementById("description").value = "";
+        loadIssues();
+      } else {
+        alert(body.error || "Create failed");
+      }
+    }
+
+    async function openEditModal(id) {
+      const res = await fetch("/api/issues/" + id);
+      const issue = await res.json();
+      if (!res.ok) {
+        alert(issue.error || "Load failed");
+        return;
+      }
+      document.getElementById("editId").value = issue.id;
+      document.getElementById("editTitle").value = issue.title;
+      document.getElementById("editDesc").value = issue.description;
+      document.getElementById("editPriority").value = issue.priority;
+      document.getElementById("editCategory").value = issue.category;
+      document.getElementById("editStatus").value = issue.status;
+      document.getElementById("editDueDate").value = issue.due_date || "";
+      document.getElementById("editModal").style.display = "flex";
+    }
+
+    async function updateIssue() {
+      const id = document.getElementById("editId").value;
+      const payload = {
+        title: document.getElementById("editTitle").value,
+        description: document.getElementById("editDesc").value,
+        priority: document.getElementById("editPriority").value,
+        category: document.getElementById("editCategory").value,
+        status: document.getElementById("editStatus").value,
+        due_date: document.getElementById("editDueDate").value || null,
+      };
+      const res = await fetch("/api/issues/" + id, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        closeModal();
+        loadIssues();
+      } else {
+        alert(body.error || "Update failed");
+      }
+    }
+
+    function closeModal() {
+      document.getElementById("editModal").style.display = "none";
+    }
+
+    function resetFilters() {
+      document.getElementById("filterStatus").value = "";
+      document.getElementById("filterCategory").value = "";
+      document.getElementById("filterPriority").value = "";
+      loadIssues();
+    }
+
+    loadIssues();
+  </script>
+</body>
+</html>
